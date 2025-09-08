@@ -13,10 +13,11 @@ const SECRET_KEY = "mysecretkey"; // change this in production!
 
 // ✅ MySQL connection
 const db = mysql.createConnection({
-  host: "localhost",
-  user: "root", // change if needed
-  password: "", // your MySQL password
-  database: "attendance_app"
+  host: process.env.DB_HOST,       // e.g., sql8.freesqldatabase.com
+  user: process.env.DB_USER,       // your MySQL username
+  password: process.env.DB_PASSWORD, // your MySQL password
+  database: process.env.DB_NAME,   // your database name
+  port: process.env.DB_PORT || 3306
 });
 
 db.connect(err => {
