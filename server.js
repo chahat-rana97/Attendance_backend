@@ -9,30 +9,36 @@ const app = express();
 app.use(bodyParser.json());
 app.use(cors());
 
-const SECRET_KEY = "mysecretkey"; // change this in production!
+const SECRET_KEY = "mysecretkey"; // 🔒 Change this in production!
 
-// ✅ MySQL connection
+// ================= MYSQL CONNECTION ================= //
 const db = mysql.createConnection({
-  host: process.env.DB_HOST,       // e.g., sql8.freesqldatabase.com
-  user: process.env.DB_USER,       // your MySQL username
+  host: process.env.DB_HOST,         // e.g., sql8.freesqldatabase.com
+  user: process.env.DB_USER,         // your MySQL username
   password: process.env.DB_PASSWORD, // your MySQL password
-  database: process.env.DB_NAME,   // your database name
+  database: process.env.DB_NAME,     // your database name
   port: process.env.DB_PORT || 3306
 });
 
 db.connect(err => {
-  if (err) throw err;
+  if (err) {
+    console.error("❌ MySQL connection failed:", err.message);
+    process.exit(1); // exit if DB connection fails
+  }
   console.log("✅ MySQL Connected...");
 });
 
+// ================= ROOT ROUTE ================= //
+app.get("/", (req, res) => {
+  res.send("✅ Attendance backend is live!");
+});
 
-//================== AUTH ==================//
+// ================= AUTH ================= //
 
-// ✅ Register employee
+// Register employee
 app.post("/register", async (req, res) => {
   const { name, email, password, department } = req.body;
 
-  // check if user exists
   db.query("SELECT * FROM employees WHERE email = ?", [email], async (err, result) => {
     if (err) return res.status(500).send(err);
     if (result.length > 0) {
@@ -52,8 +58,7 @@ app.post("/register", async (req, res) => {
   });
 });
 
-
-// ✅ Login employee
+// Login employee
 app.post("/login", (req, res) => {
   const { email, password } = req.body;
 
@@ -70,7 +75,6 @@ app.post("/login", (req, res) => {
       return res.status(401).json({ success: false, message: "Invalid credentials" });
     }
 
-    // generate JWT
     const token = jwt.sign({ id: user.id, email: user.email }, SECRET_KEY, { expiresIn: "1d" });
 
     res.json({
@@ -82,23 +86,20 @@ app.post("/login", (req, res) => {
   });
 });
 
+// ================= ATTENDANCE ================= //
 
-// ================== ATTENDANCE ================== //
-
-// ✅ Check-In (store employee_name + department also)
+// Check-In
 app.post("/checkin", (req, res) => {
   const { employee_id } = req.body;
   const today = new Date().toISOString().slice(0, 10);
 
-  // get employee name + department first
   db.query("SELECT name, department FROM employees WHERE id = ?", [employee_id], (err, result) => {
     if (err) return res.status(500).send(err);
     if (result.length === 0) {
       return res.status(400).json({ success: false, message: "Employee not found" });
     }
 
-    const employee_name = result[0].name;
-    const department = result[0].department;
+    const { name: employee_name, department } = result[0];
 
     db.query(
       "INSERT INTO attendance (employee_id, employee_name, department, date, check_in, status) VALUES (?,?,?,?,?, 'Present')",
@@ -111,7 +112,7 @@ app.post("/checkin", (req, res) => {
   });
 });
 
-// ✅ Check-Out
+// Check-Out
 app.post("/checkout", (req, res) => {
   const { employee_id } = req.body;
   const today = new Date().toISOString().slice(0, 10);
@@ -126,26 +127,24 @@ app.post("/checkout", (req, res) => {
   );
 });
 
-// ✅ Get Attendance History (formatted with department)
+// Get Attendance History
 app.get("/history/:id", (req, res) => {
   const { id } = req.params;
 
   const sql = ` 
-  SELECT 
-    id,
-    employee_id,
-    employee_name,
-    department,
-    DATE_FORMAT(\`date\`, '%Y-%m-%d') AS date, 
-    status,
-    IFNULL(DATE_FORMAT(\`check_in\`, '%h:%i %p'), '-') AS checkIn,   -- 12-hour with AM/PM
-    IFNULL(DATE_FORMAT(\`check_out\`, '%h:%i %p'), '-') AS checkOut  -- 12-hour with AM/PM
-  FROM attendance
-  WHERE employee_id = ?
-  ORDER BY \`date\` DESC, id DESC
-`;
-
-
+    SELECT 
+      id,
+      employee_id,
+      employee_name,
+      department,
+      DATE_FORMAT(\`date\`, '%Y-%m-%d') AS date, 
+      status,
+      IFNULL(DATE_FORMAT(\`check_in\`, '%h:%i %p'), '-') AS checkIn,
+      IFNULL(DATE_FORMAT(\`check_out\`, '%h:%i %p'), '-') AS checkOut
+    FROM attendance
+    WHERE employee_id = ?
+    ORDER BY \`date\` DESC, id DESC
+  `;
 
   db.query(sql, [id], (err, rows) => {
     if (err) return res.status(500).send(err);
@@ -153,8 +152,9 @@ app.get("/history/:id", (req, res) => {
   });
 });
 
+// ================= SERVER ================= //
+const PORT = process.env.PORT || 5000;
 
-// ================== SERVER ================== //
-app.listen(5000, () => {
-  console.log("🚀 Server running on http://localhost:5000");
+app.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
 });
